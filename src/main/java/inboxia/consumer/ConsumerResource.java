@@ -32,11 +32,6 @@ public class ConsumerResource {
         return service.save(consumer);
     }
 
-//    @GET
-//    public List<Consumer> list() {
-//        return service.list();
-//    }
-
     @GET
     public Response listPaged(
             @QueryParam("page") @DefaultValue("1") int page,
