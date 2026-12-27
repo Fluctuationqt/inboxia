@@ -1,63 +1,51 @@
 package inboxia.consumer;
 
 import java.util.List;
-import java.util.Optional;
-
 import jakarta.enterprise.context.ApplicationScoped;
-import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 
 @ApplicationScoped
 public class ConsumerService {
 
-    @Inject
-    ConsumerRepository repository;
-
     @Transactional
     public Consumer save(Consumer consumer) {
-        repository.persist(consumer);
+        consumer.persist();
         return consumer;
     }
 
-    public Optional<Consumer> findById(Long id) {
-        return repository.findByIdOptional(id);
+    public Consumer get(Long id) {
+        return Consumer.findById(id);
     }
 
-    public List<Consumer> list() {
-        return repository.listAll();
+    public List<Consumer> listAll() {
+        return Consumer.listAll();
     }
 
     public List<Consumer> listByType(ConsumerType type) {
-        return repository.find("type", type).list();
-    }
-
-    public Consumer get(Long id) {
-        return repository.findByIdOptional(id).orElse(null);
+        return Consumer.list("type", type);
     }
 
     @Transactional
-    public Consumer update(Long id, Consumer consumerData) {
-        Consumer existing = repository.findById(id);
+    public Consumer update(Long id, Consumer updated) {
+        Consumer existing = Consumer.findById(id);
         if (existing == null) return null;
 
-        existing.setName(consumerData.getName());
-        existing.setType(consumerData.getType());
-        existing.setSettings(consumerData.getSettings());
+        existing.setName(updated.getName());
+        existing.setType(updated.getType());
+        existing.setSettings(updated.getSettings());
         return existing;
     }
 
     @Transactional
     public boolean delete(Long id) {
-        return repository.deleteById(id);
+        return Consumer.deleteById(id);
     }
 
     public List<Consumer> listPaged(int page, int size) {
-        return repository.findAll()
-                .page(page, size)
-                .list();
+        return Consumer.findAll().page(page, size).list();
     }
 
     public long countAll() {
-        return repository.count();
+        return Consumer.count();
     }
 }

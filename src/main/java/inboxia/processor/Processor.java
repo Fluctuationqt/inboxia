@@ -1,19 +1,11 @@
 package inboxia.processor;
 
 import inboxia.consumer.Consumer;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import io.quarkus.hibernate.orm.panache.PanacheEntity;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.util.List;
 
 @Entity
 @Table(name = "processors")
@@ -22,19 +14,19 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Processor {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+public class Processor extends PanacheEntity {
 
     @Column(nullable = false)
     private String name;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "consumer_id")
+    @JoinColumn(name = "consumer_id", nullable = false)
     private Consumer consumes;
 
-    @Column(nullable = true, columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String definition;
+
+    public static List<Processor> findByConsumer(Long consumerId) {
+        return find("consumes.id", consumerId).list();
+    }
 }

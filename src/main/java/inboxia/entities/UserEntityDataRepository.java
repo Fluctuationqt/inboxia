@@ -1,16 +1,7 @@
 package inboxia.entities;
 
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
+import java.sql.*;
+import java.util.*;
 import io.agroal.api.AgroalDataSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -29,7 +20,6 @@ public class UserEntityDataRepository {
             try (ResultSet rs = meta.getTables(null, null, "%", new String[]{"TABLE"})) {
                 while (rs.next()) {
                     String name = rs.getString("TABLE_NAME");
-                    // skip internal system tables
                     if (!name.startsWith("user_entities") && !name.startsWith("hibernate"))
                         tables.add(name);
                 }
@@ -41,32 +31,44 @@ public class UserEntityDataRepository {
         return tables;
     }
 
-    public List<Map<String, Object>> getTableData(String tableName) {
+    public PaginatedResult getTableData(String tableName, int page, int size) {
         if (!tableName.matches("^[a-zA-Z0-9_]+$")) {
             throw new IllegalArgumentException("Invalid table name: " + tableName);
         }
 
         List<Map<String, Object>> data = new ArrayList<>();
+        long total = 0;
+        int offset = (page - 1) * size;
 
         try (Connection conn = dataSource.getConnection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT * FROM " + tableName + " LIMIT 100")) {
+             Statement stmt = conn.createStatement()) {
 
-            ResultSetMetaData meta = rs.getMetaData();
-            int cols = meta.getColumnCount();
+            // ✅ Count total rows
+            try (ResultSet countRs = stmt.executeQuery("SELECT COUNT(*) FROM " + tableName)) {
+                if (countRs.next()) total = countRs.getLong(1);
+            }
 
-            while (rs.next()) {
-                Map<String, Object> row = new LinkedHashMap<>();
-                for (int i = 1; i <= cols; i++) {
-                    row.put(meta.getColumnLabel(i), rs.getObject(i));
+            // ✅ Paginated query
+            String sql = "SELECT * FROM " + tableName + " LIMIT " + size + " OFFSET " + offset;
+            try (ResultSet rs = stmt.executeQuery(sql)) {
+                ResultSetMetaData meta = rs.getMetaData();
+                int cols = meta.getColumnCount();
+
+                while (rs.next()) {
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    for (int i = 1; i <= cols; i++) {
+                        row.put(meta.getColumnLabel(i), rs.getObject(i));
+                    }
+                    data.add(row);
                 }
-                data.add(row);
             }
 
         } catch (SQLException e) {
             throw new RuntimeException("Failed to query table: " + tableName, e);
         }
 
-        return data;
+        return new PaginatedResult(data, total, page, size);
     }
+
+    public record PaginatedResult(List<Map<String, Object>> data, long total, int page, int size) {}
 }

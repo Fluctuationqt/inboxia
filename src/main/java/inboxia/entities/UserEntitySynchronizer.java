@@ -36,7 +36,7 @@ public class UserEntitySynchronizer {
     void scheduledSync() {
         log.info("⏰ Scheduled sync for UserEntities");
 
-        List<UserEntity> unsynced = userEntityService.list()
+        List<UserEntity> unsynced = userEntityService.listAll()
                 .stream()
                 .filter(u -> !u.isSynced())
                 .toList();
@@ -81,7 +81,7 @@ public class UserEntitySynchronizer {
                 }
 
                 // ✅ mark as synced
-                userEntityService.updateNoResync(ue.getId(), ue);
+                userEntityService.updateNoResync(ue.id, ue);
 
 
             } catch (Exception e) {

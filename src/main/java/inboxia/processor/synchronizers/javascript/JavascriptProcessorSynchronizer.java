@@ -23,21 +23,21 @@ public class JavascriptProcessorSynchronizer {
 
     @Scheduled(every = "5s")
     void runDefinitions() {
-        log.info("⏰ ProcessorSynchronizer running all processor definitions");
+        log.info("⏰ ProcessorSynchronizer checking all processor definitions");
 
         List<Processor> processors = processorService.list();
 
         for (Processor processor : processors) {
-            String definition = processor.getDefinition();
-            Long id = processor.getId();
+            processorRunner.updateScript(processor);
 
-            processorRunner.updateScript(id, definition);
-
-            if (definition == null || definition.isBlank()) {
-                log.warnf("Processor %s (%d) has empty definition, skipping run", processor.getName(), id);
+            if (processor.getDefinition() == null || processor.getDefinition().isBlank()) {
+                log.warnf("⚠️ Processor %s (%d) has empty definition, skipping run",
+                        processor.getName(), processor.id);
                 continue;
             }
-            log.infof("Processor %s (%d) definition cached/updated", processor.getName(), id);
+
+            log.infof("✅ Processor %s (%d) definition cached/updated",
+                    processor.getName(), processor.id);
         }
     }
 }

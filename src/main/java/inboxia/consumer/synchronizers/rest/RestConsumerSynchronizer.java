@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+
 import org.jboss.logging.Logger;
 
 import inboxia.consumer.Consumer;
@@ -14,11 +15,11 @@ import inboxia.consumer.ConsumerType;
 import inboxia.inbox.InboxEvent;
 import inboxia.inbox.InboxEventService;
 import inboxia.processor.ProcessorService;
-import io.quarkus.scheduler.Scheduled;
 import io.vertx.core.Vertx;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 import io.vertx.ext.web.handler.BodyHandler;
+import io.quarkus.scheduler.Scheduled;
 import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -48,9 +49,8 @@ public class RestConsumerSynchronizer {
 
     @PostConstruct
     void onStartup() {
-        // Ensure body handler is set once
         router.route().handler(BodyHandler.create());
-        log.info("RestConsumerSynchronizer initialized and ready");
+        log.info("🚀 RestConsumerSynchronizer initialized and ready");
     }
 
     @Scheduled(every = "10s")
@@ -65,9 +65,9 @@ public class RestConsumerSynchronizer {
         Set<Long> seenIds = new HashSet<>();
 
         for (Consumer consumer : dbConsumers) {
-            seenIds.add(consumer.getId());
+            seenIds.add(consumer.id);
 
-            if (!activePaths.containsKey(consumer.getId())) {
+            if (!activePaths.containsKey(consumer.id)) {
                 String path = (String) consumer.getSettings().get("address");
 
                 if (path == null || path.isBlank()) {
@@ -76,11 +76,11 @@ public class RestConsumerSynchronizer {
                 }
 
                 path = normalizePath(path);
-                registerRoute(consumer.getId(), path, consumer);
+                registerRoute(consumer.id, path, consumer);
             }
         }
 
-        // Remove stale consumers and their routes
+        // Clean up stale consumers
         for (Long id : new HashSet<>(activePaths.keySet())) {
             if (!seenIds.contains(id)) {
                 unregisterRoute(id);
@@ -90,8 +90,6 @@ public class RestConsumerSynchronizer {
 
     private void registerRoute(Long consumerId, String path, Consumer consumer) {
         log.infof("🔌 Registering POST route '%s' for consumer %s", path, consumer.getName());
-
-        // Add route handler dynamically
         router.post(path).handler(ctx -> handlePost(ctx, consumer));
         activePaths.put(consumerId, path);
     }
@@ -99,11 +97,7 @@ public class RestConsumerSynchronizer {
     private void unregisterRoute(Long consumerId) {
         String path = activePaths.remove(consumerId);
         if (path != null) {
-            log.infof("❌ Unregistering route '%s' for consumer ID %d", path, consumerId);
-            // NOTE: Vert.x Router does not support removing routes dynamically.
-            // So this will only prevent re-registering on next sync.
-            // To fully remove, you’d have to rebuild the router or restart app.
-            // For simplicity, this example just stops tracking removed routes.
+            log.infof("❌ Unregistered route '%s' for consumer ID %d", path, consumerId);
         }
     }
 
@@ -115,17 +109,15 @@ public class RestConsumerSynchronizer {
         }
 
         String path = ctx.normalisedPath();
-        String bodyStr = rawBody.toString(); // UTF-8 string
-        String contentType = ctx.request().getHeader("Content-Type");
+        String bodyStr = rawBody.toString();
 
         log.infof("📥 Received REST message for consumer %s at %s", consumer.getName(), path);
-        log.infof("🔎 Raw body: %s", bodyStr);
 
-        // Persist InboxEvent in worker thread to avoid blocking event loop
-        vertx.executeBlocking(promise -> {
+        // Run persistence logic in a Vert.x worker thread
+        vertx.<Void>executeBlocking(promise -> {
             try {
                 InboxEvent event = InboxEvent.builder()
-                        .consumer(consumer.getId())
+                        .consumer(consumer.id)
                         .address(path)
                         .payload(bodyStr)
                         .linkedEntities(Collections.emptyList())
@@ -133,7 +125,10 @@ public class RestConsumerSynchronizer {
                         .failure(null)
                         .build();
 
+                // ✅ Transaction happens inside this service method
                 inboxEventService.save(event);
+
+                // ✅ Ensure runSynchronizer runs inside a request context
                 inboxEventService.runSynchronizer();
 
                 promise.complete();
@@ -152,12 +147,8 @@ public class RestConsumerSynchronizer {
 
     private String normalizePath(String path) {
         path = path.trim();
-        if (!path.startsWith("/")) {
-            path = "/" + path;
-        }
-        if (path.endsWith("/") && path.length() > 1) {
-            path = path.substring(0, path.length() - 1);
-        }
+        if (!path.startsWith("/")) path = "/" + path;
+        if (path.endsWith("/") && path.length() > 1) path = path.substring(0, path.length() - 1);
         return path;
     }
 }

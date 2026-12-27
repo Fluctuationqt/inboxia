@@ -1,10 +1,9 @@
 package inboxia.outbox;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
+import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.*;
 import lombok.*;
+import java.util.List;
 
 @Entity
 @Table(name = "outbox_events")
@@ -13,20 +12,15 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class OutboxEvent {
+public class OutboxEvent extends PanacheEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    // Reference to Processor or Source ID (depending on your flow)
     @Column(name = "processor_id", nullable = false)
     private Long processor;
 
     @Column(nullable = false, length = 512)
     private String address;
 
-    @Column(columnDefinition = "text", nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String payload;
 
     @Enumerated(EnumType.STRING)
@@ -36,7 +30,21 @@ public class OutboxEvent {
     @Column(nullable = false)
     private boolean processed;
 
-    @Column(columnDefinition = "text")
+    @Column(columnDefinition = "TEXT")
     private String failure;
-}
 
+    // ✅ Panache static helpers
+    public static List<OutboxEvent> listPaged(int page, int size) {
+        return findAll().page(page, size).list();
+    }
+
+    public static long countAll() {
+        return count();
+    }
+
+    public static List<OutboxEvent> findUnprocessedOfType(OutboxEventType type) {
+        return find("processed = false and type = ?1 order by id asc", type)
+                .page(0, 50)
+                .list();
+    }
+}

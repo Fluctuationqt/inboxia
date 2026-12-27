@@ -15,7 +15,7 @@ public class UserEntityDataService {
         return repository.listTables();
     }
 
-    public List<Map<String, Object>> getTableData(String tableName) {
-        return repository.getTableData(tableName);
+    public UserEntityDataRepository.PaginatedResult getTableData(String tableName, int page, int size) {
+        return repository.getTableData(tableName, page, size);
     }
 }

@@ -55,23 +55,20 @@ public class AmqpConsumerSynchronizer {
     @Scheduled(every = "10s", delayed = "10s", concurrentExecution = SKIP)
     void scheduledSync() {
         log.info("⏰ Scheduled sync for AMQP consumers");
-
-        List<Consumer> dbConsumers = fetchConsumersFromDB();
+        List<Consumer> dbConsumers = consumerService.listByType(ConsumerType.AMQP);
         syncConsumers(dbConsumers);
-    }
-
-    private List<Consumer> fetchConsumersFromDB() {
-        return consumerService.listByType(ConsumerType.AMQP);
     }
 
     private void syncConsumers(List<Consumer> dbConsumers) {
         Set<Long> currentConsumerIds = new HashSet<>();
+
         for (Consumer consumer : dbConsumers) {
-            currentConsumerIds.add(consumer.getId());
-            if (!activeConsumers.containsKey(consumer.getId())) {
+            currentConsumerIds.add(consumer.id);
+            if (!activeConsumers.containsKey(consumer.id)) {
                 startConsumer(consumer);
             }
         }
+
         stopRemovedConsumers(currentConsumerIds);
     }
 
@@ -96,7 +93,7 @@ public class AmqpConsumerSynchronizer {
                 .setPort(5672)
                 .setReconnectAttempts(5)
                 .setReconnectInterval(2000)
-                .setContainerId("dynamic-consumer-" + consumer.getId());
+                .setContainerId("dynamic-consumer-" + consumer.id);
 
         return AmqpClient.create(vertx, options);
     }
@@ -112,7 +109,7 @@ public class AmqpConsumerSynchronizer {
                     if (receiverResult.succeeded()) {
                         AmqpReceiver receiver = receiverResult.result();
                         setupReceiverHandler(receiver, consumer);
-                        activeConsumers.put(consumer.getId(), receiver);
+                        activeConsumers.put(consumer.id, receiver);
                         log.infof("✅ AMQP receiver started for queue %s (consumer: %s)", queueName, consumer.getName());
                     } else {
                         log.error("❌ Failed to create receiver: " + receiverResult.cause().getMessage());
@@ -126,20 +123,36 @@ public class AmqpConsumerSynchronizer {
 
     private void setupReceiverHandler(AmqpReceiver receiver, Consumer consumer) {
         receiver.handler(msg -> {
-            log.infof("📥 Message received for consumer %s: %s", consumer.getName(), msg.bodyAsString());
+            String body = msg.bodyAsString();
+            log.infof("📥 Message received for consumer %s: %s", consumer.getName(), body);
 
-            InboxEvent event = InboxEvent.builder()
-                    .consumer(consumer.getId())
-                    .address(consumer.getSettings().get("host") + (String)consumer.getSettings().get("queue"))
-                    .payload(msg.bodyAsString())
-                    .linkedEntities(Collections.emptyList())
-                    .processed(false)
-                    .failure(null)
-                    .build();
+            // Process inside a worker thread (to avoid blocking event loop)
+            vertx.<Void>executeBlocking(promise -> {
+                try {
+                    InboxEvent event = InboxEvent.builder()
+                            .consumer(consumer.id)
+                            .address(consumer.getSettings().get("host") + "/" + consumer.getSettings().get("queue"))
+                            .payload(body)
+                            .linkedEntities(Collections.emptyList())
+                            .processed(false)
+                            .failure(null)
+                            .build();
 
-            inboxEventService.save(event);
+                    // ✅ Ensure new insert
+                    event.id = null;
 
-            processorService.runConsumingProcessors(consumer.getId(), event);
+                    // ✅ Use @Transactional service method for JPA context
+                    inboxEventService.save(event);
+
+                    // Optionally trigger processors
+                    processorService.runConsumingProcessors(consumer.id, event);
+
+                    promise.complete();
+                } catch (Exception e) {
+                    log.errorf(e, "❌ Failed to persist InboxEvent for consumer %s", consumer.getName());
+                    promise.fail(e);
+                }
+            });
         });
     }
 

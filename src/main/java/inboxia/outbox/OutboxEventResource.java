@@ -1,7 +1,6 @@
 package inboxia.outbox;
 
-import java.util.List;
-
+import inboxia.common.PaginatedResponse;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -21,8 +20,10 @@ public class OutboxEventResource {
     }
 
     @GET
-    public List<OutboxEvent> list() {
-        return service.list();
+    public PaginatedResponse<OutboxEvent> list(
+            @QueryParam("page") @DefaultValue("1") int page,
+            @QueryParam("size") @DefaultValue("10") int size) {
+        return service.listPaged(page, size);
     }
 
     @GET
@@ -47,5 +48,11 @@ public class OutboxEventResource {
         return service.delete(id)
                 ? Response.noContent().build()
                 : Response.status(Response.Status.NOT_FOUND).build();
+    }
+
+    @GET
+    @Path("/unprocessed")
+    public Response listUnprocessed(@QueryParam("type") OutboxEventType type) {
+        return Response.ok(service.findUnprocessedOfType(type)).build();
     }
 }

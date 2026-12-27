@@ -36,8 +36,9 @@ public class InboxEventSynchronizer {
         log.infof("🔁 Retrying %d failed InboxEvents...", failedEvents.size());
 
         for (InboxEvent event : failedEvents) {
-            log.infof("⚙️ Retrying InboxEvent ID %d (Consumer %d)", event.getId(), event.getConsumer());
-            // Re-run all processors that consume this consumer ID
+            log.infof("⚙️ Retrying InboxEvent ID %d for consumer %d",
+                    event.id, event.getConsumer());
+
             processorService.runConsumingProcessors(event.getConsumer(), event);
         }
     }

@@ -5,6 +5,7 @@ import org.graalvm.polyglot.HostAccess;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -24,13 +25,8 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class InboxEvent {
+public class InboxEvent extends PanacheEntity {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-
-    // Reference to Consumer ID that persisted this event
     @Column(name = "consumer_id", nullable = false)
     private Long consumer;
 
@@ -49,4 +45,8 @@ public class InboxEvent {
 
     @Column(columnDefinition = "text")
     private String failure;
+
+    public static List<InboxEvent> failedOrUnprocessed() {
+        return list("failure IS NOT NULL OR processed = false");
+    }
 }
